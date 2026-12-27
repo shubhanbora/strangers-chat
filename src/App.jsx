@@ -79,6 +79,27 @@ export default function App({ adminOnly = false }) {
   const queueUnsub = useRef(null);
 
   useEffect(() => onAuthStateChanged(auth, setUser), []);
+  // Refresh reconnect: restore the same chat after a page reload.
+  useEffect(() => {
+    if (!profile || session) return;
+    const saved = localStorage.getItem('strangely-session');
+    if (!saved) return;
+    (async () => {
+      try {
+        const { id } = JSON.parse(saved);
+        const snap = await getDoc(doc(db, 'sessions', id));
+        const d = snap.data();
+        if (snap.exists() && d.status === 'active' && d.participants?.includes(profile.uid)) {
+          setSession({ id, mode: d.mode, isCaller: d.caller === profile.uid });
+          setView('chat');
+        } else localStorage.removeItem('strangely-session');
+      } catch { localStorage.removeItem('strangely-session'); }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.uid]);
+  useEffect(() => {
+    if (session) localStorage.setItem('strangely-session', JSON.stringify({ id: session.id }));
+  }, [session]);
   useEffect(() => {
     if (!user) { setProfile(user === null ? null : undefined); return; }
     return onSnapshot(doc(db, 'users', user.uid),
@@ -218,7 +239,7 @@ export default function App({ adminOnly = false }) {
           <div style={{ display: view === 'chat' ? 'contents' : 'none' }}>
             <ChatRoom key={session.id} session={session} me={profile} flash={flash}
               goPremium={() => setView('premium')} onNavigate={(v) => setView(v)}
-              onLeave={() => setSession(null)} onNext={() => startSearch()} />
+              onLeave={() => { localStorage.removeItem('strangely-session'); setSession(null); }} onNext={() => startSearch()} />
           </div>
         )}
         {view === 'dms' && <DMs me={profile} flash={flash} />}
@@ -459,6 +480,18 @@ function ChatRoom({ session, me, onLeave, onNext, flash, goPremium, onNavigate }
     query(collection(db, 'sessions', session.id, 'messages'), orderBy('createdAt', 'asc'), limit(200)),
     (s) => setMessages(s.docs.map((d) => ({ id: d.id, ...d.data() })))), [session.id]);
   useEffect(() => { scrollRef.current?.scrollTo({ top: 1e9 }); }, [messages, ended]);
+  // Ticks: recipient marks delivered, then seen when chat is on screen.
+  useEffect(() => {
+    messages.forEach((m) => {
+      if (m.sender === me.uid) return;
+      const ref = doc(db, 'sessions', session.id, 'messages', m.id);
+      if (!m.deliveredAt) updateDoc(ref, { deliveredAt: Date.now() }).catch(() => {});
+      if (!m.seenAt && document.visibilityState === 'visible') {
+        updateDoc(ref, { seenAt: Date.now(), deliveredAt: m.deliveredAt || Date.now() }).catch(() => {});
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages]);
 
   useEffect(() => {
     if (session.mode !== 'video' || startedRef.current) return;
@@ -609,6 +642,11 @@ function ChatRoom({ session, me, onLeave, onNext, flash, goPremium, onNavigate }
           <div key={m.id} className={m.sender === me.uid ? 'msg mine' : 'msg theirs'}>
             {m.image && <img className="msg-photo" src={m.image} alt="Shared photo" />}
             {m.body}
+            {m.sender === me.uid && (
+              <span className={'msg-tick' + (m.seenAt ? ' seen' : '')}>
+                {m.deliveredAt || m.seenAt ? '✓✓' : '✓'}
+              </span>
+            )}
           </div>
         ))}
 

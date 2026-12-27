@@ -106,7 +106,13 @@ service cloud.firestore {
               || (myProfile().plan in ['plus15', 'plus30', 'gold']
                   && request.resource.data.image is string
                   && request.resource.data.image.size() <= 700000));
-        allow update, delete: if isAdmin();
+        // Recipient may only stamp delivered/seen (message ticks).
+        allow update: if isAdmin()
+          || (signedIn() && resource.data.sender != me()
+              && me() in get(/databases/$(database)/documents/sessions/$(sessionId)).data.participants
+              && request.resource.data.diff(resource.data).affectedKeys()
+                   .hasOnly(['deliveredAt', 'seenAt']));
+        allow delete: if isAdmin();
       }
       match /{cand}/{candId} {
         allow read, create: if signedIn()
