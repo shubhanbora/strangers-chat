@@ -276,3 +276,6 @@ label.check input{width:auto;margin-top:3px}
 
 .msg-tick{margin-left:7px;font-size:11px;opacity:.75;letter-spacing:-2px}
 .msg-tick.seen{color:#7dd3fc;opacity:1}
+
+.add-friend-btn{white-space:nowrap;padding:8px 12px}
+@media(max-width:560px){.add-friend-btn{font-size:12px;padding:7px 9px}}

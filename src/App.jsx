@@ -244,7 +244,7 @@ export default function App({ adminOnly = false }) {
         )}
         {view === 'dms' && <DMs me={profile} flash={flash} />}
         {view === 'people' && <People me={profile} flash={flash} goDMs={() => setView('dms')} />}
-        {view === 'history' && <History me={profile} />}
+        {view === 'history' && <History me={profile} flash={flash} />}
         {view === 'you' && <You me={profile} flash={flash} goPremium={() => setView('premium')}
           onLogout={async () => { await cancelSearch(); signOut(auth); }} />}
         {view === 'premium' && <Premium me={profile} flash={flash} goChat={() => setView('chat')} />}
@@ -585,6 +585,8 @@ function ChatRoom({ session, me, onLeave, onNext, flash, goPremium, onNavigate }
           <b>{other ? handle(other) : 'Connecting…'} {other && isPremium(other) && <Tick plan={other.plan} />}</b>
           <span className="muted small">{ended ? 'Chat ended' : other ? `${other.gender}${isPremium(other) ? ' · ' + planById(other.plan).name : ''}` : ''}</span>
         </div>
+        <button className="btn small ghost add-friend-btn" disabled={!otherUid || friendSent} onClick={addFriend}>
+          {friendSent ? 'Request sent ✓' : '👤＋ Add friend'}</button>
         <button className="icon-btn" title="Report" disabled={!otherUid} onClick={() => setReportOpen(true)}>⚑</button>
       </div>
 
@@ -812,7 +814,16 @@ function People({ me, flash, goDMs }) {
   );
 }
 
-function History({ me }) {
+function History({ me, flash }) {
+  const [sent, setSent] = useState({});
+  async function addFriend(otherUid, o) {
+    await setDoc(doc(db, 'friendRequests', `${me.uid}_${otherUid}`), {
+      from: me.uid, fromName: me.displayName, fromUsername: me.username || '', fromPhoto: me.photoURL || '',
+      to: otherUid, toName: o?.name || 'Stranger', status: 'pending', createdAt: serverTimestamp(),
+    }, { merge: true });
+    setSent({ ...sent, [otherUid]: true });
+    flash('Friend request sent.');
+  }
   const [rows, setRows] = useState([]);
   useEffect(() => onSnapshot(query(collection(db, 'sessions'), where('participants', 'array-contains', me.uid), limit(50)),
     (s) => setRows(s.docs.map((d) => ({ id: d.id, ...d.data() }))
@@ -829,7 +840,12 @@ function History({ me }) {
             <span className="row center-y"><Avatar src={o?.photoURL} name={o?.name} size={40} />
               <span>{r.mode === 'video' ? '📹' : '💬'} <b>{o ? handle(o) : 'Stranger'}</b>
                 <span className="muted small"> · {o?.gender || ''}</span></span></span>
-            <span className="muted small">{fmtTime(r.createdAt)} · {r.status}</span>
+            <span className="row center-y">
+              <span className="muted small">{fmtTime(r.createdAt)} · {r.status}</span>
+              <button className="btn small ghost" disabled={!otherUid || sent[otherUid]}
+                onClick={() => addFriend(otherUid, o)}>
+                {sent[otherUid] ? 'Request sent ✓' : '👤＋ Add friend'}</button>
+            </span>
           </div>;
         })}
       </div>
