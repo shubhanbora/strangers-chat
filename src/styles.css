@@ -258,3 +258,5 @@ label.check input{width:auto;margin-top:3px}
 
 .pay-modal{position:relative;max-height:92dvh;overflow-y:auto;width:min(420px,94vw)}
 .pay-close{position:absolute;right:10px;top:10px}
+
+.pay-amount-note{text-align:center;font-size:17px;padding:10px;border-radius:14px;background:rgba(254,243,199,.8);border:1px solid rgba(234,179,8,.5)}

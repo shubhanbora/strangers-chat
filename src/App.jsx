@@ -1078,8 +1078,10 @@ function Premium({ me, flash, goChat }) {
           <p className="muted small">Scan with any UPI app (GPay / PhonePe / Paytm) or tap the button on mobile. Pay to <b>{UPI_ID}</b>.</p>
           <img className="upi-qr" alt="UPI QR code"
             src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(upiLink)}`} />
-          <a className="btn primary full" href={upiLink}>Pay ₹{paying.amount} — GPay / PhonePe / Slice / any UPI app</a>
-          <a className="btn ghost full" href={`paytmmp://pay?pa=${UPI_ID}&pn=Strangely&am=${paying.amount}&cu=INR&tn=${encodeURIComponent('Strangely ' + paying.plan.name)}`}>Pay with Paytm</a>
+          <div className="pay-amount-note">Pay exactly <b>₹{paying.amount}</b> to <b>{UPI_ID}</b></div>
+          <a className="btn primary full" href={`upi://pay?pa=${UPI_ID}&pn=Strangely&cu=INR&tn=${encodeURIComponent('Strangely ' + paying.plan.name)}`}>Open UPI app — GPay / PhonePe / Slice</a>
+          <a className="btn ghost full" href={`paytmmp://pay?pa=${UPI_ID}&pn=Strangely&cu=INR&tn=${encodeURIComponent('Strangely ' + paying.plan.name)}`}>Pay with Paytm</a>
+          <p className="muted small">App khulne par amount ₹{paying.amount} bharna. QR scan karne par amount pehle se bhara milega.</p>
           <label>After paying, enter UTR / transaction ID
             <input value={utr} onChange={(e) => setUtr(e.target.value)} placeholder="e.g. 402312345678" /></label>
           <button className="btn gold full" onClick={submitUtr}>Paste transaction ID &amp; activate premium</button>
