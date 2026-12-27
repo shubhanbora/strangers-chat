@@ -866,6 +866,44 @@ function Premium({ me, flash, goChat }) {
   const [applied, setApplied] = useState(null); // {code, discount}
   const [paying, setPaying] = useState(null); // {plan, amount, paymentId}
   const [utr, setUtr] = useState('');
+  const [cancelStep, setCancelStep] = useState(0);
+  const [reactivateId, setReactivateId] = useState('');
+  const cancelled = me.cancelledPlan;
+  const cancelledValid = cancelled && cancelled.planExpiresAt > Date.now();
+
+  async function cancelPlan() {
+    if (cancelStep < 2) return setCancelStep(cancelStep + 1);
+    try {
+      await updateDoc(doc(db, 'users', me.uid), {
+        plan: 'free', planExpiresAt: null,
+        cancelledPlan: {
+          plan: me.plan, planExpiresAt: me.planExpiresAt,
+          paymentId: me.paymentId || null, cancelledAt: Date.now(),
+        },
+      });
+      setCancelStep(0);
+      flash('Subscription cancelled. Reactivate anytime with your transaction ID before expiry.');
+    } catch { flash('Cancel failed. Try again.'); }
+  }
+
+  async function reactivate() {
+    const code = reactivateId.trim();
+    if (!cancelled) return;
+    if (!cancelledValid) return flash('This subscription has expired. Please buy a new plan.');
+    if (!cancelled.paymentId) return flash('No transaction ID linked to this subscription.');
+    try {
+      const pay = await getDoc(doc(db, 'payments', cancelled.paymentId));
+      if (!pay.exists() || pay.data().utr !== code) {
+        return flash('Wrong transaction ID. Only the original transaction ID can reactivate this plan.');
+      }
+      await updateDoc(doc(db, 'users', me.uid), {
+        plan: cancelled.plan, planExpiresAt: cancelled.planExpiresAt,
+        paymentId: cancelled.paymentId, cancelledPlan: null,
+      });
+      flash(`${planById(cancelled.plan).name} reactivated 🎉 Valid until ${new Date(cancelled.planExpiresAt).toLocaleString('en-IN')}`);
+      goChat();
+    } catch { flash('Reactivation failed. Try again.'); }
+  }
 
   const priceFor = (plan) => applied
     ? Math.max(0, Math.round(plan.price * (100 - applied.discount) / 100)) : plan.price;
@@ -962,7 +1000,26 @@ function Premium({ me, flash, goChat }) {
         <div className="glass card current-plan">
           <b>✅ Current subscription: {planById(me.plan).name} <Tick plan={me.plan} /></b>
           <div className="muted small">{planById(me.plan).label} plan{me.planExpiresAt ? ' · valid until ' + new Date(me.planExpiresAt).toLocaleString('en-IN') : ''}</div>
-          <button className="btn primary" onClick={goChat}>Go to chat</button>
+          <span className="row">
+            <button className="btn primary" onClick={goChat}>Go to chat</button>
+            {cancelStep === 0 && <button className="btn ghost danger-text" onClick={cancelPlan}>Cancel subscription</button>}
+            {cancelStep === 1 && <button className="btn danger" onClick={cancelPlan}>Are you sure? Tap again to cancel</button>}
+            {cancelStep === 2 && <button className="btn danger" onClick={cancelPlan}>Final confirm — cancel my plan</button>}
+            {cancelStep > 0 && <button className="btn ghost" onClick={() => setCancelStep(0)}>Keep my plan</button>}
+          </span>
+          {cancelStep > 0 && <span className="muted small">Confirmation {cancelStep} of 3. You can reactivate later with your transaction ID until expiry.</span>}
+        </div>
+      )}
+      {!premium && cancelled && (
+        <div className="glass card current-plan">
+          <b>Cancelled subscription: {planById(cancelled.plan).name}</b>
+          <div className="muted small">{cancelledValid
+            ? `Valid until ${new Date(cancelled.planExpiresAt).toLocaleString('en-IN')} — paste your original transaction ID to reactivate and use the remaining time.`
+            : 'This subscription has expired and cannot be reactivated.'}</div>
+          {cancelledValid && <span className="row">
+            <input value={reactivateId} onChange={(e) => setReactivateId(e.target.value)} placeholder="Original transaction ID (UTR)" />
+            <button className="btn primary" onClick={reactivate}>Reactivate</button>
+          </span>}
         </div>
       )}
       <div className="glass card coupon-box">

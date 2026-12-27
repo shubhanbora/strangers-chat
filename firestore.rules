@@ -35,6 +35,25 @@ service cloud.firestore {
              || (request.resource.data.plan == 'plus15' && request.resource.data.planExpiresAt <= request.time.toMillis() + 15 * 86400000 + 60000)
              || (request.resource.data.plan == 'plus30' && request.resource.data.planExpiresAt <= request.time.toMillis() + 30 * 86400000 + 60000)
              || (request.resource.data.plan == 'gold' && request.resource.data.planExpiresAt <= request.time.toMillis() + 365 * 86400000 + 60000)))
+        // Cancel: user may drop to free, keeping a cancelledPlan record
+        // of the same plan/expiry/payment for later reactivation.
+        || (me() == uid
+            && request.resource.data.role == resource.data.role
+            && request.resource.data.banned == resource.data.banned
+            && resource.data.plan != 'free'
+            && request.resource.data.plan == 'free'
+            && request.resource.data.cancelledPlan.plan == resource.data.plan
+            && request.resource.data.cancelledPlan.planExpiresAt == resource.data.planExpiresAt)
+        // Reactivate: restore exactly the cancelled plan and its
+        // original expiry (remaining time only, no extension).
+        || (me() == uid
+            && request.resource.data.role == resource.data.role
+            && request.resource.data.banned == resource.data.banned
+            && resource.data.plan == 'free'
+            && resource.data.cancelledPlan.planExpiresAt > request.time.toMillis()
+            && request.resource.data.plan == resource.data.cancelledPlan.plan
+            && request.resource.data.planExpiresAt == resource.data.cancelledPlan.planExpiresAt
+            && request.resource.data.paymentId == resource.data.cancelledPlan.paymentId)
         // UPI payment: user pastes the 12-digit UTR of their own payment
         // record to activate. Admin can review/revoke from Payments tab.
         || (me() == uid
