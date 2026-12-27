@@ -1071,8 +1071,10 @@ function Premium({ me, flash, goChat }) {
       </div>
 
       {paying && (
-        <div className="glass card pay-box">
-          <h3>Pay ₹{paying.amount} via UPI</h3>
+        <div className="modal-bg" onClick={() => setPaying(null)}>
+        <div className="glass card pay-box pay-modal" onClick={(e) => e.stopPropagation()}>
+          <button className="icon-btn pay-close" onClick={() => setPaying(null)}>✕</button>
+          <h3>{paying.plan.name} — Pay ₹{paying.amount} via UPI</h3>
           <p className="muted small">Scan with any UPI app (GPay / PhonePe / Paytm) or tap the button on mobile. Pay to <b>{UPI_ID}</b>.</p>
           <img className="upi-qr" alt="UPI QR code"
             src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(upiLink)}`} />
@@ -1082,6 +1084,7 @@ function Premium({ me, flash, goChat }) {
             <input value={utr} onChange={(e) => setUtr(e.target.value)} placeholder="e.g. 402312345678" /></label>
           <button className="btn gold full" onClick={submitUtr}>Paste transaction ID &amp; activate premium</button>
           <button className="btn ghost full" onClick={() => setPaying(null)}>Cancel</button>
+        </div>
         </div>
       )}
     </div>

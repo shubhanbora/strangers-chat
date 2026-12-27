@@ -255,3 +255,6 @@ label.check input{width:auto;margin-top:3px}
   .match-hero{padding:14px 10px 4px}
   .match-hero h2{font-size:30px}
 }
+
+.pay-modal{position:relative;max-height:92dvh;overflow-y:auto;width:min(420px,94vw)}
+.pay-close{position:absolute;right:10px;top:10px}
