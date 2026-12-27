@@ -544,14 +544,12 @@ function ChatRoom({ session, me, onLeave, onNext, flash, goPremium, onNavigate }
     <div className="chat-page">
       <div className="chat-top glass">
         <button className="icon-btn hamburger" title="Menu" onClick={() => setDrawer(true)}>☰</button>
-        <button className="icon-btn" onClick={async () => { await endChat(); onLeave(); }}>←</button>
         <Avatar src={other?.photoURL} name={other?.name} size={40} />
         <div className="chat-top-meta">
           <b>{other ? handle(other) : 'Connecting…'} {other && isPremium(other) && <Tick plan={other.plan} />}</b>
           <span className="muted small">{ended ? 'Chat ended' : other ? `${other.gender}${isPremium(other) ? ' · ' + planById(other.plan).name : ''}` : ''}</span>
         </div>
         <button className="icon-btn" title="Report" disabled={!otherUid} onClick={() => setReportOpen(true)}>⚑</button>
-        <button className="icon-btn red-x" title="End chat" onClick={async () => { await endChat(); onLeave(); }}>✕</button>
       </div>
 
       {drawer && (
@@ -577,8 +575,8 @@ function ChatRoom({ session, me, onLeave, onNext, flash, goPremium, onNavigate }
       <div className="messages" ref={scrollRef}>
         <div className="match-hero">
           <div className="match-avatars">
-            <Avatar src={me.photoURL} name={me.displayName} size={104} ring="#fff" />
-            <Avatar src={other?.photoURL} name={other?.name} size={104} ring="#fff" />
+            <Avatar src={me.photoURL} name={me.displayName} size={62} ring="#fff" />
+            <Avatar src={other?.photoURL} name={other?.name} size={62} ring="#fff" />
             <span className="bubble bubble-dots">•••</span><span className="bubble bubble-wave">👋</span>
           </div>
           <h2>Match found!</h2>

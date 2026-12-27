@@ -260,3 +260,16 @@ label.check input{width:auto;margin-top:3px}
 .pay-close{position:absolute;right:10px;top:10px}
 
 .pay-amount-note{text-align:center;font-size:17px;padding:10px;border-radius:14px;background:rgba(254,243,199,.8);border:1px solid rgba(234,179,8,.5)}
+
+/* Compact in-chat premium banner + match hero */
+.premium-upsell.in-chat{padding:10px 14px;border-radius:18px;gap:10px;margin:4px 0 10px}
+.premium-upsell.in-chat .crown{font-size:22px}
+.premium-upsell.in-chat b{font-size:14.5px}
+.premium-upsell.in-chat .muted{font-size:12.5px}
+.premium-upsell.in-chat .btn{padding:8px 14px;font-size:13px;white-space:nowrap}
+.match-hero{padding:12px 10px 2px}
+.match-hero h2{font-size:28px;margin:8px 0 2px}
+.match-hero p{margin:2px 0 6px;font-size:14px}
+.bubble{width:30px;height:30px;font-size:14px}
+.bubble-dots{left:-10px;top:-6px}
+.bubble-wave{right:-10px;top:-6px}
