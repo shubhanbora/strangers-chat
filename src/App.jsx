@@ -208,14 +208,14 @@ export default function App({ adminOnly = false }) {
         </div>
       </aside>
 
-      <main className="main-area">
+      <main className={view === 'chat' && session ? 'main-area in-chat' : 'main-area'}>
         {view === 'chat' && !session && (
           <Home profile={profile} settings={settings} setSettings={setSettings} searching={searching}
             onStart={() => startSearch()} onCancel={cancelSearch} goPremium={() => setView('premium')} />
         )}
         {view === 'chat' && session && (
           <ChatRoom key={session.id} session={session} me={profile} flash={flash}
-            goPremium={() => setView('premium')}
+            goPremium={() => setView('premium')} onNavigate={(v) => setView(v)}
             onLeave={() => setSession(null)} onNext={() => startSearch()} />
         )}
         {view === 'dms' && <DMs me={profile} flash={flash} />}
@@ -226,6 +226,7 @@ export default function App({ adminOnly = false }) {
         {view === 'premium' && <Premium me={profile} flash={flash} goChat={() => setView('chat')} />}
       </main>
 
+      {!(view === 'chat' && session) && (
       <nav className="bottom-nav glass">
         {NAV.map(([v, icon, label]) => (
           <button key={v} className={view === v ? 'bottom-item active' : 'bottom-item'} onClick={() => setView(v)}>
@@ -233,6 +234,7 @@ export default function App({ adminOnly = false }) {
           </button>
         ))}
       </nav>
+      )}
     </div>
   );
 }
@@ -428,12 +430,13 @@ function Home({ profile, settings, setSettings, searching, onStart, onCancel, go
 }
 
 /* ---------------- Chat room ---------------- */
-function ChatRoom({ session, me, onLeave, onNext, flash, goPremium }) {
+function ChatRoom({ session, me, onLeave, onNext, flash, goPremium, onNavigate }) {
   const [data, setData] = useState(null);
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
   const [showEmoji, setShowEmoji] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [drawer, setDrawer] = useState(false);
   const [reason, setReason] = useState(REPORT_REASONS[0]);
   const [details, setDetails] = useState('');
   const [friendSent, setFriendSent] = useState(false);
@@ -540,6 +543,7 @@ function ChatRoom({ session, me, onLeave, onNext, flash, goPremium }) {
   return (
     <div className="chat-page">
       <div className="chat-top glass">
+        <button className="icon-btn hamburger" title="Menu" onClick={() => setDrawer(true)}>☰</button>
         <button className="icon-btn" onClick={async () => { await endChat(); onLeave(); }}>←</button>
         <Avatar src={other?.photoURL} name={other?.name} size={40} />
         <div className="chat-top-meta">
@@ -549,6 +553,26 @@ function ChatRoom({ session, me, onLeave, onNext, flash, goPremium }) {
         <button className="icon-btn" title="Report" disabled={!otherUid} onClick={() => setReportOpen(true)}>⚑</button>
         <button className="icon-btn red-x" title="End chat" onClick={async () => { await endChat(); onLeave(); }}>✕</button>
       </div>
+
+      {drawer && (
+        <div className="drawer-bg" onClick={() => setDrawer(false)}>
+          <aside className="drawer glass" onClick={(e) => e.stopPropagation()}>
+            <div className="logo">Strange<span>ly</span></div>
+            {NAV.map(([v, icon, label]) => (
+              <button key={v} className="drawer-item" onClick={async () => {
+                setDrawer(false);
+                if (v !== 'chat') { await endChat(); onLeave(); }
+                onNavigate(v);
+              }}><span>{icon}</span>{label}</button>
+            ))}
+            <button className="drawer-item" onClick={async () => { setDrawer(false); await endChat(); onLeave(); goPremium(); }}>
+              <span>👑</span>Premium</button>
+            {me.role === 'admin' && (
+              <a className="drawer-item" href="/admin"><span>🛡️</span>Admin</a>
+            )}
+          </aside>
+        </div>
+      )}
 
       <div className="messages" ref={scrollRef}>
         <div className="match-hero">
