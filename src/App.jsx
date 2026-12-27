@@ -213,10 +213,12 @@ export default function App({ adminOnly = false }) {
           <Home profile={profile} settings={settings} setSettings={setSettings} searching={searching}
             onStart={() => startSearch()} onCancel={cancelSearch} goPremium={() => setView('premium')} />
         )}
-        {view === 'chat' && session && (
-          <ChatRoom key={session.id} session={session} me={profile} flash={flash}
-            goPremium={() => setView('premium')} onNavigate={(v) => setView(v)}
-            onLeave={() => setSession(null)} onNext={() => startSearch()} />
+        {session && (
+          <div style={{ display: view === 'chat' ? 'contents' : 'none' }}>
+            <ChatRoom key={session.id} session={session} me={profile} flash={flash}
+              goPremium={() => setView('premium')} onNavigate={(v) => setView(v)}
+              onLeave={() => setSession(null)} onNext={() => startSearch()} />
+          </div>
         )}
         {view === 'dms' && <DMs me={profile} flash={flash} />}
         {view === 'people' && <People me={profile} flash={flash} goDMs={() => setView('dms')} />}
@@ -557,13 +559,12 @@ function ChatRoom({ session, me, onLeave, onNext, flash, goPremium, onNavigate }
           <aside className="drawer glass" onClick={(e) => e.stopPropagation()}>
             <div className="logo">Strange<span>ly</span></div>
             {NAV.map(([v, icon, label]) => (
-              <button key={v} className="drawer-item" onClick={async () => {
+              <button key={v} className="drawer-item" onClick={() => {
                 setDrawer(false);
-                if (v !== 'chat') { await endChat(); onLeave(); }
                 onNavigate(v);
               }}><span>{icon}</span>{label}</button>
             ))}
-            <button className="drawer-item" onClick={async () => { setDrawer(false); await endChat(); onLeave(); goPremium(); }}>
+            <button className="drawer-item" onClick={() => { setDrawer(false); goPremium(); }}>
               <span>👑</span>Premium</button>
             {me.role === 'admin' && (
               <a className="drawer-item" href="/admin"><span>🛡️</span>Admin</a>
