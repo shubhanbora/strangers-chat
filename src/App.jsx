@@ -63,6 +63,11 @@ function Avatar({ src, name, size = 44, ring }) {
     : <span className="avatar avatar-fallback" style={{ width: size, height: size, fontSize: size * 0.42, ...(ring ? { boxShadow: `0 0 0 3px ${ring}` } : {}) }}>{initial}</span>;
 }
 
+const NAV = [
+  ['chat', '💬', 'Chat'], ['dms', '✉️', 'DMs'], ['history', '🕘', 'History'],
+  ['people', '👥', 'People'], ['you', '👤', 'You'],
+];
+
 export default function App({ adminOnly = false }) {
   const [user, setUser] = useState(undefined);
   const [profile, setProfile] = useState(undefined);
@@ -175,10 +180,6 @@ export default function App({ adminOnly = false }) {
     );
   }
 
-  const NAV = [
-    ['chat', '💬', 'Chat'], ['dms', '✉️', 'DMs'], ['history', '🕘', 'History'],
-    ['people', '👥', 'People'], ['you', '👤', 'You'],
-  ];
 
   return (
     <div className="app-shell">
