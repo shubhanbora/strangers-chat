@@ -21,4 +21,4 @@ jobs:
         with:
           workload_identity_provider: projects/238599831432/locations/global/workloadIdentityPools/github-pool/providers/github
           service_account: github-hosting-deploy@omegle-1e1db.iam.gserviceaccount.com
-      - run: npx -y firebase-tools@latest deploy --only hosting --project omegle-1e1db --non-interactive
+      - run: npx -y firebase-tools@latest deploy --only hosting,firestore:rules --project omegle-1e1db --non-interactive
