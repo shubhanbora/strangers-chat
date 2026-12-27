@@ -232,3 +232,5 @@ label.check input{width:auto;margin-top:3px}
 .pay-box{text-align:center;margin-top:16px;display:grid;gap:10px;justify-items:center}
 .pay-box label{width:100%;text-align:left}
 .upi-qr{width:220px;height:220px;border-radius:16px;background:#fff;padding:8px}
+
+.current-plan{margin:14px 0;display:grid;gap:8px;justify-items:start}

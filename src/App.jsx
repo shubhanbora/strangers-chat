@@ -223,7 +223,7 @@ export default function App({ adminOnly = false }) {
         {view === 'history' && <History me={profile} />}
         {view === 'you' && <You me={profile} flash={flash} goPremium={() => setView('premium')}
           onLogout={async () => { await cancelSearch(); signOut(auth); }} />}
-        {view === 'premium' && <Premium me={profile} flash={flash} />}
+        {view === 'premium' && <Premium me={profile} flash={flash} goChat={() => setView('chat')} />}
       </main>
 
       <nav className="bottom-nav glass">
@@ -842,14 +842,14 @@ function You({ me, flash, goPremium, onLogout }) {
         )}
       </div>
 
-      {!premium && (
-        <div className="glass card premium-banner">
-          <div><h3>Upgrade to Premium 👑</h3>
-            <p className="muted">Gender filter, photo sharing & longer history.</p>
-            <button className="btn gold" onClick={goPremium}>Get Premium</button></div>
-          <span className="big-crown">👑</span>
-        </div>
-      )}
+      <div className="glass card premium-banner">
+        <div><h3>{premium ? <>Subscription: {planById(me.plan).name} <Tick plan={me.plan} /></> : 'Upgrade to Premium 👑'}</h3>
+          <p className="muted">{premium
+            ? `${planById(me.plan).label} plan${me.planExpiresAt ? ' · valid until ' + new Date(me.planExpiresAt).toLocaleString('en-IN') : ''}`
+            : 'Gender filter from ₹10 · Blue/golden tick, image sharing & custom profile picture.'}</p>
+          <button className="btn gold" onClick={goPremium}>{premium ? 'Manage subscription' : 'Get Premium'}</button></div>
+        <span className="big-crown">👑</span>
+      </div>
       <div className="glass card">
         <div className="list-row"><span>📧 <b>{me.email}</b></span><span className="muted small">Google account</span></div>
         <div className="list-row"><span>🎂 <b>{me.dob}</b></span><span className="muted small">18+ verified by DOB</span></div>
@@ -860,7 +860,7 @@ function You({ me, flash, goPremium, onLogout }) {
 }
 
 /* ---------------- Premium ---------------- */
-function Premium({ me, flash }) {
+function Premium({ me, flash, goChat }) {
   const premium = isPremium(me);
   const [coupon, setCoupon] = useState('');
   const [applied, setApplied] = useState(null); // {code, discount}
@@ -898,7 +898,7 @@ function Premium({ me, flash }) {
           uid: me.uid, email: me.email, plan: plan.id, amount: 0, coupon: applied.code,
           status: 'pending', method: 'coupon-100', createdAt: serverTimestamp(),
         }).catch(() => {});
-        flash(`${plan.name} activated with 100% OFF coupon 🎉`);
+        flash(`${plan.name} activated 🎉`); goChat();
       } catch { flash('Coupon activation failed. Contact admin.'); }
       return;
     }
@@ -929,10 +929,22 @@ function Premium({ me, flash }) {
   }
 
   async function submitUtr() {
-    if (!paying || utr.trim().length < 6) return flash('Enter the UTR / transaction ID from your UPI app.');
-    await updateDoc(doc(db, 'payments', paying.paymentId), { utr: utr.trim(), status: 'pending' });
-    flash('Payment submitted. Premium activates after verification (usually within a few hours).');
-    setPaying(null); setUtr('');
+    const code = utr.trim();
+    if (!paying) return;
+    if (!/^\d{12}$/.test(code)) return flash('Enter the 12-digit UTR / transaction ID from your UPI app.');
+    try {
+      const dup = await getDocs(query(collection(db, 'payments'), where('utr', '==', code), limit(2)));
+      if (dup.docs.some((d) => d.id !== paying.paymentId)) return flash('This transaction ID is already used.');
+      await updateDoc(doc(db, 'payments', paying.paymentId), { utr: code, status: 'activated-utr' });
+      await updateDoc(doc(db, 'users', me.uid), {
+        plan: paying.plan.id,
+        planExpiresAt: Date.now() + paying.plan.ms,
+        paymentId: paying.paymentId,
+      });
+      flash(`${paying.plan.name} activated 🎉`);
+      setPaying(null); setUtr('');
+      goChat();
+    } catch { flash('Activation failed. Check the transaction ID and try again.'); }
   }
 
   const upiLink = paying
@@ -946,6 +958,13 @@ function Premium({ me, flash }) {
         ? <>You are on {planById(me.plan).name} <Tick plan={me.plan} />{me.planExpiresAt ? ' until ' + new Date(me.planExpiresAt).toLocaleString('en-IN') : ''}.</>
         : 'Gender filter from ₹10. Blue tick, image sharing & custom profile picture on Plus/Gold.'}</p>
 
+      {premium && (
+        <div className="glass card current-plan">
+          <b>✅ Current subscription: {planById(me.plan).name} <Tick plan={me.plan} /></b>
+          <div className="muted small">{planById(me.plan).label} plan{me.planExpiresAt ? ' · valid until ' + new Date(me.planExpiresAt).toLocaleString('en-IN') : ''}</div>
+          <button className="btn primary" onClick={goChat}>Go to chat</button>
+        </div>
+      )}
       <div className="glass card coupon-box">
         <b>🎟️ Coupon code</b>
         {applied
@@ -976,10 +995,11 @@ function Premium({ me, flash }) {
           <p className="muted small">Scan with any UPI app (GPay / PhonePe / Paytm) or tap the button on mobile. Pay to <b>{UPI_ID}</b>.</p>
           <img className="upi-qr" alt="UPI QR code"
             src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(upiLink)}`} />
-          <a className="btn primary full" href={upiLink}>Open UPI app — Pay ₹{paying.amount}</a>
+          <a className="btn primary full" href={upiLink}>Pay ₹{paying.amount} — GPay / PhonePe / Slice / any UPI app</a>
+          <a className="btn ghost full" href={`paytmmp://pay?pa=${UPI_ID}&pn=Strangely&am=${paying.amount}&cu=INR&tn=${encodeURIComponent('Strangely ' + paying.plan.name)}`}>Pay with Paytm</a>
           <label>After paying, enter UTR / transaction ID
             <input value={utr} onChange={(e) => setUtr(e.target.value)} placeholder="e.g. 402312345678" /></label>
-          <button className="btn gold full" onClick={submitUtr}>I have paid — submit</button>
+          <button className="btn gold full" onClick={submitUtr}>Paste transaction ID &amp; activate premium</button>
           <button className="btn ghost full" onClick={() => setPaying(null)}>Cancel</button>
         </div>
       )}

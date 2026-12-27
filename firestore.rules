@@ -34,6 +34,22 @@ service cloud.firestore {
             && ((request.resource.data.plan == 'trial' && request.resource.data.planExpiresAt <= request.time.toMillis() + 12 * 3600000 + 60000)
              || (request.resource.data.plan == 'plus15' && request.resource.data.planExpiresAt <= request.time.toMillis() + 15 * 86400000 + 60000)
              || (request.resource.data.plan == 'plus30' && request.resource.data.planExpiresAt <= request.time.toMillis() + 30 * 86400000 + 60000)
+             || (request.resource.data.plan == 'gold' && request.resource.data.planExpiresAt <= request.time.toMillis() + 365 * 86400000 + 60000)))
+        // UPI payment: user pastes the 12-digit UTR of their own payment
+        // record to activate. Admin can review/revoke from Payments tab.
+        || (me() == uid
+            && request.resource.data.role == resource.data.role
+            && request.resource.data.banned == resource.data.banned
+            && 'paymentId' in request.resource.data
+            && get(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.uid == me()
+            && get(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.plan == request.resource.data.plan
+            && get(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.utr is string
+            && get(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.utr.size() == 12
+            && request.resource.data.plan in ['trial', 'plus15', 'plus30', 'gold']
+            && request.resource.data.planExpiresAt is number
+            && ((request.resource.data.plan == 'trial' && request.resource.data.planExpiresAt <= request.time.toMillis() + 12 * 3600000 + 60000)
+             || (request.resource.data.plan == 'plus15' && request.resource.data.planExpiresAt <= request.time.toMillis() + 15 * 86400000 + 60000)
+             || (request.resource.data.plan == 'plus30' && request.resource.data.planExpiresAt <= request.time.toMillis() + 30 * 86400000 + 60000)
              || (request.resource.data.plan == 'gold' && request.resource.data.planExpiresAt <= request.time.toMillis() + 365 * 86400000 + 60000)));
       allow delete: if isAdmin();
     }
@@ -128,7 +144,7 @@ service cloud.firestore {
       allow update: if isAdmin()
         || (signedIn() && me() == resource.data.uid
             && resource.data.status == 'pending'
-            && request.resource.data.status == 'pending'
+            && request.resource.data.status in ['pending', 'activated-utr']
             && request.resource.data.amount == resource.data.amount
             && request.resource.data.plan == resource.data.plan);
       allow delete: if isAdmin();
