@@ -20,7 +20,21 @@ service cloud.firestore {
             && request.resource.data.role == resource.data.role
             && request.resource.data.plan == resource.data.plan
             && request.resource.data.planExpiresAt == resource.data.planExpiresAt
-            && request.resource.data.banned == resource.data.banned);
+            && request.resource.data.banned == resource.data.banned)
+        // 100% OFF coupon: user may activate a plan only with a valid,
+        // active 100% coupon, for no longer than that plan's duration.
+        || (me() == uid
+            && request.resource.data.role == resource.data.role
+            && request.resource.data.banned == resource.data.banned
+            && 'couponCode' in request.resource.data
+            && get(/databases/$(database)/documents/coupons/$(request.resource.data.couponCode)).data.discount == 100
+            && get(/databases/$(database)/documents/coupons/$(request.resource.data.couponCode)).data.active == true
+            && request.resource.data.plan in ['trial', 'plus15', 'plus30', 'gold']
+            && request.resource.data.planExpiresAt is number
+            && ((request.resource.data.plan == 'trial' && request.resource.data.planExpiresAt <= request.time.toMillis() + 12 * 3600000 + 60000)
+             || (request.resource.data.plan == 'plus15' && request.resource.data.planExpiresAt <= request.time.toMillis() + 15 * 86400000 + 60000)
+             || (request.resource.data.plan == 'plus30' && request.resource.data.planExpiresAt <= request.time.toMillis() + 30 * 86400000 + 60000)
+             || (request.resource.data.plan == 'gold' && request.resource.data.planExpiresAt <= request.time.toMillis() + 365 * 86400000 + 60000)));
       allow delete: if isAdmin();
     }
 
@@ -54,7 +68,7 @@ service cloud.firestore {
           && request.resource.data.body.size() <= 1000
           // Photo sharing is Premium-only, enforced here, not just in the UI.
           && (!('image' in request.resource.data)
-              || (myProfile().plan in ['plus', 'pro']
+              || (myProfile().plan in ['plus15', 'plus30', 'gold']
                   && request.resource.data.image is string
                   && request.resource.data.image.size() <= 700000));
         allow update, delete: if isAdmin();
@@ -95,11 +109,29 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    match /coupons/{code} {
+      allow get: if signedIn();
+      allow list: if isAdmin();
+      allow create, delete: if isAdmin();
+      // Admin manages coupons; a user may only bump usedCount by 1 on redeem.
+      allow update: if isAdmin()
+        || (signedIn()
+            && request.resource.data.discount == resource.data.discount
+            && request.resource.data.active == resource.data.active
+            && request.resource.data.usedCount == resource.data.usedCount + 1);
+    }
+
     match /payments/{id} {
       allow read: if isAdmin() || (signedIn() && me() == resource.data.uid);
       allow create: if signedIn() && request.resource.data.uid == me()
         && request.resource.data.status == 'pending';
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (signedIn() && me() == resource.data.uid
+            && resource.data.status == 'pending'
+            && request.resource.data.status == 'pending'
+            && request.resource.data.amount == resource.data.amount
+            && request.resource.data.plan == resource.data.plan);
+      allow delete: if isAdmin();
     }
   }
 }

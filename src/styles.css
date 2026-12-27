@@ -223,3 +223,12 @@ label.check input{width:auto;margin-top:3px}
 .faq-item:last-child{border-bottom:0}
 .faq-item summary{font-weight:800;cursor:pointer}
 .faq-item p{margin:8px 0 2px}
+
+.tick{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;color:#fff;font-size:11px;font-weight:800;vertical-align:-2px}
+.tick.blue{background:#1d9bf0}
+.tick.gold{background:linear-gradient(135deg,#f6c453,#d9930d)}
+.coupon-box{margin:14px 0}
+.coupon-box input{max-width:200px}
+.pay-box{text-align:center;margin-top:16px;display:grid;gap:10px;justify-items:center}
+.pay-box label{width:100%;text-align:left}
+.upi-qr{width:220px;height:220px;border-radius:16px;background:#fff;padding:8px}

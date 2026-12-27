@@ -1,16 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import {
-  addDoc, arrayUnion, collection, deleteDoc, doc, getDocs, limit, onSnapshot,
+  addDoc, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, increment, limit, onSnapshot,
   orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where,
 } from 'firebase/firestore';
 import { auth, db, googleProvider } from './firebase.js';
 
+const UPI_ID = 'shubhan121b@oksbi';
 const PLANS = [
-  { id: 'free', name: 'Free', price: 0, perks: ['Profile picture', 'Random text & video chat', 'Add friends & DMs', 'Report & block'] },
-  { id: 'plus', name: 'Plus', price: 149, perks: ['Male / Female gender filter', 'Share photos in chat', 'Interest matching', 'Priority matching'] },
-  { id: 'pro', name: 'Pro', price: 299, perks: ['Everything in Plus', 'Longer chat history', 'See who added you', 'Pro crown badge'] },
+  { id: 'free', name: 'Free', price: 0, label: 'Free', ms: 0, perks: ['Random text & video chat', 'Add friends & DMs', 'Report & block'] },
+  { id: 'trial', name: 'Filter Pass', price: 10, label: '12 hours', ms: 12 * 3600e3, perks: ['Male / Female gender filter for 12 hours'] },
+  { id: 'plus15', name: 'Plus', price: 300, label: '15 days', ms: 15 * 864e5, tick: 'blue', perks: ['Gender filter', 'Blue tick ✓', 'Send images in chat', 'Custom profile picture'] },
+  { id: 'plus30', name: 'Plus', price: 500, label: '30 days', ms: 30 * 864e5, tick: 'blue', perks: ['Gender filter', 'Blue tick ✓', 'Send images in chat', 'Custom profile picture'] },
+  { id: 'gold', name: 'Gold', price: 2000, label: '1 year', ms: 365 * 864e5, tick: 'gold', perks: ['Gender filter', 'Golden tick ✓', 'Send images in chat', 'Custom profile picture', 'Best value'] },
 ];
+const planById = (id) => PLANS.find((x) => x.id === id) || PLANS[0];
 const REPORT_REASONS = ['Spam', 'Abuse / harassment', 'Sexual / 18+ content', 'Minor safety concern', 'Scam / fraud', 'Other'];
 const EMOJIS = ['😊', '😂', '❤️', '👍', '🔥', '😮', '👋', '🙏'];
 const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
@@ -18,6 +22,12 @@ const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.
 
 const isPremium = (p) => p && p.plan && p.plan !== 'free' &&
   (!p.planExpiresAt || new Date(p.planExpiresAt).getTime() > Date.now());
+const canPhoto = (p) => isPremium(p) && ['plus15', 'plus30', 'gold'].includes(p.plan);
+function Tick({ plan }) {
+  const t = planById(plan).tick;
+  if (!t) return null;
+  return <span className={'tick ' + t} title={t === 'gold' ? 'Gold member' : 'Verified member'}>✓</span>;
+}
 const ageFrom = (dob) => {
   const d = new Date(dob), n = new Date();
   let a = n.getFullYear() - d.getFullYear();
@@ -102,8 +112,8 @@ export default function App({ adminOnly = false }) {
           await setDoc(sessionRef, {
             participants: [user.uid, cand.uid], caller: user.uid, mode: next.mode, status: 'active',
             participantInfo: {
-              [user.uid]: { name: profile.displayName, username: profile.username || '', photoURL: profile.photoURL || '', gender: profile.gender, plan: profile.plan || 'free' },
-              [cand.uid]: { name: cand.name, username: cand.username || '', photoURL: cand.photoURL || '', gender: cand.gender, plan: cand.plan || 'free' },
+              [user.uid]: { name: profile.displayName, username: profile.username || '', photoURL: profile.photoURL || '', gender: profile.gender, plan: profile.plan || 'free', planExpiresAt: profile.planExpiresAt || null },
+              [cand.uid]: { name: cand.name, username: cand.username || '', photoURL: cand.photoURL || '', gender: cand.gender, plan: cand.plan || 'free', planExpiresAt: cand.planExpiresAt || null },
             },
             createdAt: serverTimestamp(), endedAt: null,
           });
@@ -192,7 +202,7 @@ export default function App({ adminOnly = false }) {
           <Avatar src={profile.photoURL} name={profile.displayName} size={42} />
           <div className="side-user-meta">
             <b>{profile.displayName}</b>
-            <span className="muted small">{handle(profile)} · {isPremium(profile) ? '👑 ' + profile.plan : 'Free'}</span>
+            <span className="muted small">{handle(profile)} <Tick plan={isPremium(profile) ? profile.plan : 'free'} /> · {isPremium(profile) ? planById(profile.plan).name : 'Free'}</span>
           </div>
           <span className="online-dot" />
         </div>
@@ -328,6 +338,7 @@ function ProfileSetup({ user, flash, notice }) {
 
   async function pickPhoto(e) {
     const file = e.target.files?.[0]; if (!file) return;
+    if (!canPhoto(me)) { flash('Custom profile picture is a Plus/Gold feature 👑'); return goPremium(); }
     try { setPhoto(await resizeImage(file, 256)); } catch { flash('Could not read that image.'); }
   }
   async function submit(e) {
@@ -354,9 +365,7 @@ function ProfileSetup({ user, flash, notice }) {
         <h2>Create your profile</h2>
         <div className="photo-picker">
           <Avatar src={photo} name={name} size={88} ring="#bae6fd" />
-          <label className="btn small ghost file-btn">📷 Add profile picture
-            <input type="file" accept="image/*" hidden onChange={pickPhoto} /></label>
-          <span className="muted small">Free for everyone</span>
+          <span className="muted small">Google photo used. Custom profile picture is a Plus/Gold feature.</span>
         </div>
         <label>Display name<input required maxLength={30} value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" /></label>
         <label>Username<input required maxLength={20} value={username} onChange={(e) => setUsername(e.target.value)} placeholder="cool_name" /></label>
@@ -500,7 +509,7 @@ function ChatRoom({ session, me, onLeave, onNext, flash, goPremium }) {
   async function sendPhoto(e) {
     const file = e.target.files?.[0]; e.target.value = '';
     if (!file || ended) return;
-    if (!premium) return goPremium();
+    if (!canPhoto(me)) return goPremium();
     try {
       const image = await resizeImage(file, 800, 0.75);
       await addDoc(collection(db, 'sessions', session.id, 'messages'), {
@@ -534,8 +543,8 @@ function ChatRoom({ session, me, onLeave, onNext, flash, goPremium }) {
         <button className="icon-btn" onClick={async () => { await endChat(); onLeave(); }}>←</button>
         <Avatar src={other?.photoURL} name={other?.name} size={40} />
         <div className="chat-top-meta">
-          <b>{other ? handle(other) : 'Connecting…'}</b>
-          <span className="muted small">{ended ? 'Chat ended' : other ? `${other.gender}${other.plan !== 'free' ? ' · 👑 ' + other.plan : ''}` : ''}</span>
+          <b>{other ? handle(other) : 'Connecting…'} {other && isPremium(other) && <Tick plan={other.plan} />}</b>
+          <span className="muted small">{ended ? 'Chat ended' : other ? `${other.gender}${isPremium(other) ? ' · ' + planById(other.plan).name : ''}` : ''}</span>
         </div>
         <button className="icon-btn" title="Report" disabled={!otherUid} onClick={() => setReportOpen(true)}>⚑</button>
         <button className="icon-btn red-x" title="End chat" onClick={async () => { await endChat(); onLeave(); }}>✕</button>
@@ -602,8 +611,8 @@ function ChatRoom({ session, me, onLeave, onNext, flash, goPremium }) {
           ? <button type="button" className="btn start-btn" onClick={onNext}>START</button>
           : <button type="button" className="btn skip-btn" onClick={async () => { await endChat(); onNext(); }}>SKIP</button>}
         <div className="message-pill-input">
-          <button type="button" className="icon-btn" title={premium ? 'Share photo' : 'Photo sharing is Premium'}
-            onClick={() => premium ? photoInputRef.current?.click() : goPremium()}>＋</button>
+          <button type="button" className="icon-btn" title={canPhoto(me) ? 'Share photo' : 'Photo sharing is Plus/Gold'}
+            onClick={() => canPhoto(me) ? photoInputRef.current?.click() : goPremium()}>＋</button>
           <input value={text} disabled={ended} onChange={(e) => setText(e.target.value)}
             placeholder="Message" maxLength={1000} />
           <button type="button" className="icon-btn" onClick={() => setShowEmoji(!showEmoji)}>😊</button>
@@ -803,9 +812,9 @@ function You({ me, flash, goPremium, onLogout }) {
           </span>
           <div>
             <h2 className="profile-name">{me.displayName}</h2>
-            <div className="muted">{handle(me)} · {premium ? '👑 ' + me.plan : 'Free'}</div>
+            <div className="muted">{handle(me)} <Tick plan={premium ? me.plan : 'free'} /> · {premium ? planById(me.plan).name : 'Free'}</div>
           </div>
-          <label className="btn small ghost file-btn">📷 Change photo
+          <label className="btn small ghost file-btn">📷 Change photo{canPhoto(me) ? '' : ' 👑'}
             <input type="file" accept="image/*" hidden onChange={pickPhoto} /></label>
         </div>
         {(me.interests || []).length > 0 && (
@@ -853,45 +862,127 @@ function You({ me, flash, goPremium, onLogout }) {
 /* ---------------- Premium ---------------- */
 function Premium({ me, flash }) {
   const premium = isPremium(me);
+  const [coupon, setCoupon] = useState('');
+  const [applied, setApplied] = useState(null); // {code, discount}
+  const [paying, setPaying] = useState(null); // {plan, amount, paymentId}
+  const [utr, setUtr] = useState('');
+
+  const priceFor = (plan) => applied
+    ? Math.max(0, Math.round(plan.price * (100 - applied.discount) / 100)) : plan.price;
+
+  async function applyCoupon() {
+    const code = coupon.trim().toUpperCase();
+    if (!code) return;
+    try {
+      const snap = await getDoc(doc(db, 'coupons', code));
+      if (!snap.exists() || snap.data().active === false) return flash('Invalid coupon code.');
+      const c = snap.data();
+      if (c.maxUses && (c.usedCount || 0) >= c.maxUses) return flash('This coupon is fully used.');
+      setApplied({ code, discount: c.discount });
+      flash(`Coupon applied: ${c.discount}% OFF 🎉`);
+    } catch { flash('Could not check coupon.'); }
+  }
+
   async function buy(plan) {
-    const keyId = import.meta.env.VITE_RAZORPAY_KEY_ID;
-    const paymentRef = await addDoc(collection(db, 'payments'), {
-      uid: me.uid, email: me.email, plan: plan.id, amount: plan.price, status: 'pending', createdAt: serverTimestamp(),
-    });
-    if (!keyId) {
-      flash('Payment gateway not connected yet. Your upgrade request is saved — admin can activate it. Add VITE_RAZORPAY_KEY_ID to go live (README).');
+    const amount = priceFor(plan);
+    // 100% OFF coupon: activate instantly (enforced by Firestore rules).
+    if (amount === 0 && applied?.discount === 100) {
+      try {
+        await updateDoc(doc(db, 'users', me.uid), {
+          plan: plan.id,
+          planExpiresAt: Date.now() + plan.ms,
+          couponCode: applied.code,
+        });
+        await updateDoc(doc(db, 'coupons', applied.code), { usedCount: increment(1) }).catch(() => {});
+        await addDoc(collection(db, 'payments'), {
+          uid: me.uid, email: me.email, plan: plan.id, amount: 0, coupon: applied.code,
+          status: 'pending', method: 'coupon-100', createdAt: serverTimestamp(),
+        }).catch(() => {});
+        flash(`${plan.name} activated with 100% OFF coupon 🎉`);
+      } catch { flash('Coupon activation failed. Contact admin.'); }
       return;
     }
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.onload = () => {
-      const rzp = new window.Razorpay({
-        key: keyId, amount: plan.price * 100, currency: 'INR', name: 'Strangely',
-        description: `${plan.name} — 1 month`, prefill: { email: me.email },
-        notes: { uid: me.uid, plan: plan.id, paymentDoc: paymentRef.id },
-        handler: () => flash('Payment received. Premium activates after verification.'),
-      });
-      rzp.open();
-    };
-    document.body.appendChild(script);
+    const paymentRef = await addDoc(collection(db, 'payments'), {
+      uid: me.uid, email: me.email, plan: plan.id, amount,
+      coupon: applied?.code || null, discount: applied?.discount || 0,
+      status: 'pending', method: 'upi', createdAt: serverTimestamp(),
+    });
+    const keyId = import.meta.env.VITE_RAZORPAY_KEY_ID;
+    if (keyId) {
+      // Gateway connected: payment confirms automatically via webhook.
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.onload = () => {
+        const rzp = new window.Razorpay({
+          key: keyId, amount: amount * 100, currency: 'INR', name: 'Strangely',
+          description: `${plan.name} — ${plan.label}`, prefill: { email: me.email },
+          notes: { uid: me.uid, plan: plan.id, paymentDoc: paymentRef.id },
+          handler: () => flash('Payment received. Premium activates automatically in a few seconds.'),
+        });
+        rzp.open();
+      };
+      document.body.appendChild(script);
+      return;
+    }
+    // Direct UPI: show QR / intent link, user submits UTR, admin verifies.
+    setPaying({ plan, amount, paymentId: paymentRef.id });
   }
+
+  async function submitUtr() {
+    if (!paying || utr.trim().length < 6) return flash('Enter the UTR / transaction ID from your UPI app.');
+    await updateDoc(doc(db, 'payments', paying.paymentId), { utr: utr.trim(), status: 'pending' });
+    flash('Payment submitted. Premium activates after verification (usually within a few hours).');
+    setPaying(null); setUtr('');
+  }
+
+  const upiLink = paying
+    ? `upi://pay?pa=${UPI_ID}&pn=Strangely&am=${paying.amount}&cu=INR&tn=${encodeURIComponent('Strangely ' + paying.plan.name + ' ' + paying.plan.label)}`
+    : '';
+
   return (
     <div className="page">
       <h1 className="page-title">Premium 👑</h1>
       <p className="muted">{premium
-        ? `You are on ${me.plan.toUpperCase()}${me.planExpiresAt ? ' until ' + new Date(me.planExpiresAt).toLocaleDateString('en-IN') : ''}.`
-        : 'Gender filter, photo sharing and priority matching.'}</p>
+        ? <>You are on {planById(me.plan).name} <Tick plan={me.plan} />{me.planExpiresAt ? ' until ' + new Date(me.planExpiresAt).toLocaleString('en-IN') : ''}.</>
+        : 'Gender filter from ₹10. Blue tick, image sharing & custom profile picture on Plus/Gold.'}</p>
+
+      <div className="glass card coupon-box">
+        <b>🎟️ Coupon code</b>
+        {applied
+          ? <span className="muted"> {applied.code} — {applied.discount}% OFF applied ✓</span>
+          : <span className="row">
+              <input value={coupon} onChange={(e) => setCoupon(e.target.value.toUpperCase())} placeholder="Enter code" />
+              <button className="btn small primary" onClick={applyCoupon}>Apply</button>
+            </span>}
+      </div>
+
       <div className="plans">
-        {PLANS.map((p) => (
-          <div key={p.id} className={p.id === 'plus' ? 'glass card plan featured' : 'glass card plan'}>
-            <h3>{p.name} {p.id !== 'free' && '👑'}</h3>
-            <div className="price">{p.price === 0 ? 'Free' : `₹${p.price}`}<span className="muted small">{p.price ? ' /month' : ''}</span></div>
+        {PLANS.filter((p) => p.id !== 'free').map((p) => (
+          <div key={p.id} className={p.id === 'plus30' ? 'glass card plan featured' : 'glass card plan'}>
+            <h3>{p.name} <Tick plan={p.id} /></h3>
+            <div className="price">₹{priceFor(p)}
+              {applied && <span className="muted small"> <s>₹{p.price}</s></span>}
+              <span className="muted small"> / {p.label}</span></div>
             <ul>{p.perks.map((x) => <li key={x}>✓ {x}</li>)}</ul>
-            {p.id !== 'free' && <button className="btn gold full" disabled={premium && me.plan === p.id} onClick={() => buy(p)}>
-              {premium && me.plan === p.id ? 'Current plan' : `Get ${p.name}`}</button>}
+            <button className="btn gold full" disabled={premium && me.plan === p.id} onClick={() => buy(p)}>
+              {premium && me.plan === p.id ? 'Current plan' : `Get ${p.name} — ₹${priceFor(p)}`}</button>
           </div>
         ))}
       </div>
+
+      {paying && (
+        <div className="glass card pay-box">
+          <h3>Pay ₹{paying.amount} via UPI</h3>
+          <p className="muted small">Scan with any UPI app (GPay / PhonePe / Paytm) or tap the button on mobile. Pay to <b>{UPI_ID}</b>.</p>
+          <img className="upi-qr" alt="UPI QR code"
+            src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(upiLink)}`} />
+          <a className="btn primary full" href={upiLink}>Open UPI app — Pay ₹{paying.amount}</a>
+          <label>After paying, enter UTR / transaction ID
+            <input value={utr} onChange={(e) => setUtr(e.target.value)} placeholder="e.g. 402312345678" /></label>
+          <button className="btn gold full" onClick={submitUtr}>I have paid — submit</button>
+          <button className="btn ghost full" onClick={() => setPaying(null)}>Cancel</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -902,6 +993,9 @@ function Admin({ me, flash }) {
   const [reports, setReports] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [payments, setPayments] = useState([]);
+  const [coupons, setCoupons] = useState([]);
+  const [couponDiscount, setCouponDiscount] = useState(50);
+  const [couponUses, setCouponUses] = useState(10);
   const [tab, setTab] = useState('reports');
 
   useEffect(() => onSnapshot(query(collection(db, 'users'), limit(200)),
@@ -914,9 +1008,20 @@ function Admin({ me, flash }) {
       .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)))), []);
   useEffect(() => onSnapshot(query(collection(db, 'payments'), limit(100)),
     (s) => setPayments(s.docs.map((d) => ({ id: d.id, ...d.data() })))), []);
+  useEffect(() => onSnapshot(collection(db, 'coupons'),
+    (s) => setCoupons(s.docs.map((d) => ({ id: d.id, ...d.data() })))), []);
+
+  async function generateCoupon() {
+    const code = 'STR' + Math.random().toString(36).slice(2, 8).toUpperCase();
+    await setDoc(doc(db, 'coupons', code), {
+      discount: Number(couponDiscount), maxUses: Number(couponUses) || 0,
+      usedCount: 0, active: true, createdAt: serverTimestamp(),
+    });
+    flash(`Coupon created: ${code} (${couponDiscount}% OFF)`);
+  }
 
   const grant = (u, plan) => updateDoc(doc(db, 'users', u.uid), {
-    plan, planExpiresAt: plan === 'free' ? null : new Date(Date.now() + 30 * 864e5).toISOString(),
+    plan, planExpiresAt: plan === 'free' ? null : Date.now() + planById(plan).ms,
   }).then(() => flash(`${u.displayName} → ${plan}`));
 
   return (
@@ -928,7 +1033,7 @@ function Admin({ me, flash }) {
         <div className="glass card stat"><b>{users.filter((u) => isPremium(u)).length}</b><span>Premium users</span></div>
       </div>
       <div className="seg">
-        {['reports', 'users', 'chats', 'payments'].map((t) => (
+        {['reports', 'users', 'chats', 'payments', 'coupons'].map((t) => (
           <button key={t} className={tab === t ? 'seg-btn active' : 'seg-btn'} onClick={() => setTab(t)}>
             {t[0].toUpperCase() + t.slice(1)}</button>
         ))}
@@ -955,7 +1060,8 @@ function Admin({ me, flash }) {
           <span className="row center-y"><Avatar src={u.photoURL} name={u.displayName} size={40} />
             <span><b>{u.displayName}</b> <span className="muted small">{handle(u)} · {u.email} · {u.gender} · DOB {u.dob} · {u.plan}{u.banned ? ' · BANNED' : ''}{u.role === 'admin' ? ' · ADMIN' : ''}</span></span></span>
           {u.uid !== me.uid && <span className="row">
-            <button className="btn small ghost" onClick={() => grant(u, 'plus')}>Give Plus</button>
+            <button className="btn small ghost" onClick={() => grant(u, 'plus30')}>Give Plus</button>
+            <button className="btn small ghost" onClick={() => grant(u, 'gold')}>Gold</button>
             <button className="btn small ghost" onClick={() => grant(u, 'free')}>Free</button>
             <button className={u.banned ? 'btn small primary' : 'btn small danger'}
               onClick={() => updateDoc(doc(db, 'users', u.uid), { banned: !u.banned })}>{u.banned ? 'Unban' : 'Ban'}</button>
@@ -975,12 +1081,32 @@ function Admin({ me, flash }) {
       {tab === 'payments' && <div className="glass card">
         {payments.length === 0 && <p className="muted">No payments yet.</p>}
         {payments.map((p) => <div key={p.id} className="list-row wrap">
-          <span><b>₹{p.amount}</b> {p.plan} <span className="muted small">{p.email} · {p.status} · {fmtTime(p.createdAt)}</span></span>
+          <span><b>₹{p.amount}</b> {planById(p.plan).name} ({planById(p.plan).label}) <span className="muted small">{p.email} · {p.status}{p.utr ? ' · UTR ' + p.utr : ''}{p.coupon ? ' · coupon ' + p.coupon : ''} · {fmtTime(p.createdAt)}</span></span>
           {p.status === 'pending' && <button className="btn small primary" onClick={async () => {
-            await updateDoc(doc(db, 'users', p.uid), { plan: p.plan, planExpiresAt: new Date(Date.now() + 30 * 864e5).toISOString() });
+            await updateDoc(doc(db, 'users', p.uid), { plan: p.plan, planExpiresAt: Date.now() + planById(p.plan).ms });
             await updateDoc(doc(db, 'payments', p.id), { status: 'activated-manually' });
             flash('Premium activated.');
           }}>Activate premium</button>}
+        </div>)}
+      </div>}
+
+      {tab === 'coupons' && <div className="glass card">
+        <div className="row wrap">
+          <label>Discount
+            <select value={couponDiscount} onChange={(e) => setCouponDiscount(e.target.value)}>
+              <option value={50}>50% OFF</option><option value={80}>80% OFF</option><option value={100}>100% OFF</option>
+            </select></label>
+          <label>Max uses<input type="number" min="1" value={couponUses} onChange={(e) => setCouponUses(e.target.value)} /></label>
+          <button className="btn primary" onClick={generateCoupon}>Generate coupon</button>
+        </div>
+        {coupons.length === 0 && <p className="muted">No coupons yet.</p>}
+        {coupons.map((c) => <div key={c.id} className="list-row wrap">
+          <span><b>{c.id}</b> <span className="muted small">{c.discount}% OFF · used {c.usedCount || 0}/{c.maxUses || '∞'} · {c.active === false ? 'inactive' : 'active'}</span></span>
+          <span className="row">
+            <button className="btn small ghost" onClick={() => { navigator.clipboard?.writeText(c.id); flash('Copied ' + c.id); }}>Copy</button>
+            <button className="btn small ghost" onClick={() => updateDoc(doc(db, 'coupons', c.id), { active: c.active === false })}>{c.active === false ? 'Activate' : 'Deactivate'}</button>
+            <button className="btn small danger" onClick={() => deleteDoc(doc(db, 'coupons', c.id))}>Delete</button>
+          </span>
         </div>)}
       </div>}
     </div>

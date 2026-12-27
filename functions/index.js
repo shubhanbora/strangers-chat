@@ -22,12 +22,13 @@ exports.razorpayWebhook = onRequest({ secrets: [webhookSecret] }, async (req, re
   if (req.body?.event !== 'payment.captured' || !payment) return res.status(200).send('Ignored');
 
   const { uid, plan, paymentDoc } = payment.notes || {};
-  if (!uid || !['plus', 'pro'].includes(plan)) return res.status(200).send('No notes');
+  const PLAN_MS = { trial: 12 * 3600e3, plus15: 15 * 864e5, plus30: 30 * 864e5, gold: 365 * 864e5 };
+  if (!uid || !PLAN_MS[plan]) return res.status(200).send('No notes');
 
   const db = admin.firestore();
   await db.doc(`users/${uid}`).update({
     plan,
-    planExpiresAt: new Date(Date.now() + 30 * 864e5).toISOString(),
+    planExpiresAt: Date.now() + PLAN_MS[plan],
   });
   if (paymentDoc) {
     await db.doc(`payments/${paymentDoc}`).update({
